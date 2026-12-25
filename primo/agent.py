@@ -1,12 +1,3 @@
-"""Primo's AI agent brain powered by the Gemini API (`google-genai`).
-
-Core agent loop:
-    1. Send conversation history + tool definitions to Gemini.
-    2. If Gemini requests tools (body actions, file reading, web research, memory),
-       execute them and feed the results back.
-    3. Repeat until Gemini replies with text (or hits MAX_STEPS).
-"""
-
 from __future__ import annotations
 
 import os
@@ -47,7 +38,6 @@ Never invent hardware results, file contents, or web facts—always use your too
 
 
 class PrimoAgent:
-    """Connects Gemini to Primo's body, memory, file tools, and web research."""
 
     def __init__(
         self,
@@ -181,5 +171,5 @@ class PrimoAgent:
             return {"ok": False, "error": f"Unknown tool: {name}"}
         try:
             return fn(**args)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}

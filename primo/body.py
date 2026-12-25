@@ -1,10 +1,3 @@
-"""Simulated hardware body for Primo (Companion AI Agent).
-
-When you move Primo to a Raspberry Pi or physical rover later, you only need
-to replace the motor/servo/sensor calls inside this file—the AI agent in
-`agent.py` stays the same.
-"""
-
 from __future__ import annotations
 
 import math

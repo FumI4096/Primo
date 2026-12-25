@@ -1,5 +1,3 @@
-"""Simple persistent JSON memory for Primo."""
-
 from __future__ import annotations
 
 import json

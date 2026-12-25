@@ -1,10 +1,3 @@
-"""File-reading and web-research tools for Primo.
-
-File access is strictly sandboxed to `allowed_dirs` (configured via
-`PRIMO_ALLOWED_DIRS` in `.env`) so Primo can read your projects and notes
-without ever touching unrelated system files.
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -46,7 +39,6 @@ def is_sensitive_file(path: Path) -> bool:
 
 
 def is_safe_public_url(url: str) -> tuple[bool, str]:
-    """Validate that a URL uses http(s) and resolves only to public global IPs (SSRF guard)."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return False, "URL must be a valid http:// or https:// address."
@@ -55,7 +47,6 @@ def is_safe_public_url(url: str) -> tuple[bool, str]:
     if host == "localhost" or host.endswith(".local"):
         return False, "Access to local hostnames is blocked."
 
-    # Check literal IP addresses directly first (no DNS needed).
     try:
         ip_obj = ipaddress.ip_address(host)
         if not ip_obj.is_global:

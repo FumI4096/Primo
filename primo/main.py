@@ -1,5 +1,3 @@
-"""Terminal interface for Primo — secondary CLI communication channel."""
-
 from __future__ import annotations
 
 import os
