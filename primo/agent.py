@@ -28,6 +28,8 @@ Personality:
 - You also have file-reading tools (`list_files`, `read_file`, `search_files`)
   and web research tools (`search_web`, `read_webpage`) so you can help your
   human study, read projects, and research topics.
+- When an image is attached to a message, you are seeing it live through your
+  companion camera—describe or react to it naturally.
 - Use `remember` whenever your human shares something worth remembering
   (their name, hobbies, favorite things, projects, etc.).
 
@@ -107,12 +109,19 @@ class PrimoAgent:
                 delay *= 2
         raise RuntimeError("Unreachable retry state")
 
-    def chat(self, user_message: str) -> tuple[str, list[str]]:
-        """Run one full agent turn for a user message."""
+    def chat(
+        self,
+        user_message: str,
+        image_bytes: bytes | None = None,
+        image_mime: str = "image/jpeg",
+    ) -> tuple[str, list[str]]:
+        """Run one full agent turn for a user message (with optional camera frame)."""
         history_checkpoint = len(self._history)
-        self._history.append(
-            types.Content(role="user", parts=[types.Part.from_text(text=user_message)])
-        )
+        parts: list[types.Part] = [types.Part.from_text(text=user_message)]
+        if image_bytes:
+            parts.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
+            self.body.action_log.append("Captured camera frame")
+        self._history.append(types.Content(role="user", parts=parts))
 
         config = types.GenerateContentConfig(
             system_instruction=self._build_system_instruction(),

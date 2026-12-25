@@ -155,6 +155,13 @@ class RobotBody:
             "nearest_wall_cm": dist_to_wall,
         }
 
+    def recharge(self) -> dict:
+        """Recharge Primo's simulated battery back to 100%."""
+        self.battery_pct = 100.0
+        self.eye_mood = "happy"
+        self.action_log.append("Recharged battery to 100%")
+        return {"ok": True, "battery_pct": self.battery_pct, "eye_mood": self.eye_mood}
+
     def ascii_face(self) -> str:
         """Return a tiny companion face representing Primo's current mood."""
         faces = {
