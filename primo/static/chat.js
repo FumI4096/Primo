@@ -3,8 +3,13 @@ const formEl = document.getElementById("chatForm");
 const inputEl = document.getElementById("chatInput");
 const sendBtn = document.getElementById("sendBtn");
 const micBtn = document.getElementById("micBtn");
+const cameraToggleBtn = document.getElementById("cameraToggleBtn");
+const cameraCard = document.getElementById("cameraCard");
+const cameraPreview = document.getElementById("cameraPreview");
+const handsFreeBtn = document.getElementById("handsFreeBtn");
 const voiceSelect = document.getElementById("voiceSelect");
 const voiceToggleBtn = document.getElementById("voiceToggleBtn");
+const rechargeBtn = document.getElementById("rechargeBtn");
 const resetBtn = document.getElementById("resetBtn");
 const faceStage = document.getElementById("faceStage");
 const headRig = document.getElementById("headRig");
@@ -18,9 +23,11 @@ const headingText = document.getElementById("headingText");
 const memoryList = document.getElementById("memoryList");
 const memoryCount = document.getElementById("memoryCount");
 
-// ---------------- Voice & Sound State ----------------
+// ---------------- Voice, Camera & Idle State ----------------
 let voiceEnabled = localStorage.getItem("primo_voice") !== "off";
 let selectedVoiceKey = localStorage.getItem("primo_voice_name") || "ana";
+let handsFreeEnabled = false;
+let cameraStream = null;
 let currentMood = "neutral";
 let currentAudio = null;
 let currentAudioUrl = null;
@@ -30,6 +37,8 @@ let audioCtx = null;
 let recognition = null;
 let isListening = false;
 let isBusy = false;
+let lastInteractionAt = Date.now();
+let isIdleSleepy = false;
 
 const VOICE_PREVIEWS = {
   ana: "Hi! I am Primo, ready to hang out!",
@@ -40,8 +49,67 @@ const VOICE_PREVIEWS = {
   blessica: "Kumusta! Ako si Primo, handa na akong tumulong sa iyo.",
 };
 
+function touchActivity() {
+  lastInteractionAt = Date.now();
+  if (isIdleSleepy) {
+    isIdleSleepy = false;
+    faceStage.className = `face-stage mood-${currentMood}`;
+    moodLabel.textContent = currentMood.toUpperCase();
+  }
+}
+
+// ---------------- Webcam Vision ----------------
+async function toggleCamera() {
+  touchActivity();
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((t) => t.stop());
+    cameraStream = null;
+    cameraPreview.srcObject = null;
+    cameraCard.classList.add("hidden");
+    cameraToggleBtn.textContent = "Camera: Off";
+    cameraToggleBtn.classList.remove("active");
+    return;
+  }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    addMessage("error", "Webcam is not supported in this browser.");
+    return;
+  }
+
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    cameraPreview.srcObject = cameraStream;
+    cameraCard.classList.remove("hidden");
+    cameraToggleBtn.textContent = "Camera: On";
+    cameraToggleBtn.classList.add("active");
+  } catch (err) {
+    addMessage("error", `Camera error: ${err.message}`);
+  }
+}
+
+function captureCameraFrame() {
+  if (!cameraStream || cameraPreview.readyState < 2) return null;
+  const vw = cameraPreview.videoWidth || 640;
+  const vh = cameraPreview.videoHeight || 480;
+  const maxW = 640;
+  const scale = Math.min(1, maxW / vw);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vw * scale);
+  canvas.height = Math.round(vh * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.75);
+}
+
+cameraToggleBtn.addEventListener("click", toggleCamera);
+
+// ---------------- Neural Voice & Fallback TTS ----------------
 voiceSelect.value = selectedVoiceKey;
 voiceSelect.addEventListener("change", () => {
+  touchActivity();
   selectedVoiceKey = voiceSelect.value;
   localStorage.setItem("primo_voice_name", selectedVoiceKey);
   if (recognition) {
@@ -55,6 +123,11 @@ voiceSelect.addEventListener("change", () => {
 function updateVoiceButton() {
   voiceToggleBtn.textContent = voiceEnabled ? "Voice: On" : "Voice: Off";
   voiceToggleBtn.classList.toggle("active", voiceEnabled);
+}
+
+function updateHandsFreeButton() {
+  handsFreeBtn.textContent = handsFreeEnabled ? "Hands-Free: On" : "Hands-Free: Off";
+  handsFreeBtn.classList.toggle("active", handsFreeEnabled);
 }
 
 function pickFallbackVoice() {
@@ -85,6 +158,15 @@ function stopSpeaking() {
   faceStage.classList.remove("speaking");
 }
 
+function scheduleHandsFreeListen(delayMs = 450) {
+  if (!handsFreeEnabled || !recognition || isBusy || isListening) return;
+  setTimeout(() => {
+    if (handsFreeEnabled && !isBusy && !isListening) {
+      startListening();
+    }
+  }, delayMs);
+}
+
 function cleanTextForSpeech(text) {
   return String(text)
     .replace(/https?:\/\/\S+/g, "a link")
@@ -97,22 +179,37 @@ function cleanTextForSpeech(text) {
 }
 
 function speakFallback(spoken) {
-  if (!("speechSynthesis" in window)) return;
+  if (!("speechSynthesis" in window)) {
+    scheduleHandsFreeListen();
+    return;
+  }
   const utter = new SpeechSynthesisUtterance(spoken);
   if (!selectedFallbackVoice) selectedFallbackVoice = pickFallbackVoice();
   if (selectedFallbackVoice) utter.voice = selectedFallbackVoice;
   utter.rate = 1.04;
   utter.pitch = 1.12;
   utter.onstart = () => faceStage.classList.add("speaking");
-  utter.onend = () => faceStage.classList.remove("speaking");
-  utter.onerror = () => faceStage.classList.remove("speaking");
+  utter.onend = () => {
+    faceStage.classList.remove("speaking");
+    scheduleHandsFreeListen();
+  };
+  utter.onerror = () => {
+    faceStage.classList.remove("speaking");
+    scheduleHandsFreeListen();
+  };
   window.speechSynthesis.speak(utter);
 }
 
 async function speakReply(text, mood = currentMood) {
-  if (!voiceEnabled) return;
+  if (!voiceEnabled) {
+    scheduleHandsFreeListen();
+    return;
+  }
   const spoken = cleanTextForSpeech(text);
-  if (!spoken) return;
+  if (!spoken) {
+    scheduleHandsFreeListen();
+    return;
+  }
 
   stopSpeaking();
   const reqId = ++ttsRequestId;
@@ -133,8 +230,14 @@ async function speakReply(text, mood = currentMood) {
     currentAudioUrl = URL.createObjectURL(blob);
     currentAudio = new Audio(currentAudioUrl);
     currentAudio.onplay = () => faceStage.classList.add("speaking");
-    currentAudio.onended = () => stopSpeaking();
-    currentAudio.onerror = () => stopSpeaking();
+    currentAudio.onended = () => {
+      stopSpeaking();
+      scheduleHandsFreeListen();
+    };
+    currentAudio.onerror = () => {
+      stopSpeaking();
+      scheduleHandsFreeListen();
+    };
     await currentAudio.play();
   } catch (err) {
     console.warn("Neural TTS unavailable, falling back to browser voice:", err);
@@ -142,7 +245,7 @@ async function speakReply(text, mood = currentMood) {
   }
 }
 
-// Gentle Web Audio companion synth chirps when Primo triggers play_sound()
+// Gentle Web Audio companion synth chirps
 function playCompanionChirp(soundName) {
   if (!voiceEnabled) return;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -190,9 +293,18 @@ function playActionsAudio(actions) {
   }
 }
 
-// ---------------- Speech-to-Text (Voice Input) ----------------
+// ---------------- Speech-to-Text & Hands-Free Mode ----------------
 const SpeechRecognitionClass =
   window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function startListening() {
+  if (!recognition || isBusy || isListening) return;
+  try {
+    recognition.start();
+  } catch (_err) {
+    // Ignore if already active
+  }
+}
 
 if (SpeechRecognitionClass) {
   recognition = new SpeechRecognitionClass();
@@ -201,12 +313,16 @@ if (SpeechRecognitionClass) {
   recognition.continuous = false;
 
   recognition.onstart = () => {
+    touchActivity();
     isListening = true;
     micBtn.classList.add("listening");
-    inputEl.placeholder = "Listening... speak now";
+    inputEl.placeholder = handsFreeEnabled
+      ? "Hands-Free listening... speak anytime"
+      : "Listening... speak now";
   };
 
   recognition.onresult = (event) => {
+    touchActivity();
     let transcript = "";
     let isFinal = false;
     for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -220,7 +336,11 @@ if (SpeechRecognitionClass) {
   };
 
   recognition.onerror = (event) => {
-    if (event.error !== "no-speech" && event.error !== "aborted") {
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      handsFreeEnabled = false;
+      updateHandsFreeButton();
+      addMessage("error", "Microphone permission denied.");
+    } else if (event.error !== "no-speech" && event.error !== "aborted") {
       addMessage("error", `Microphone error: ${event.error}`);
     }
   };
@@ -229,31 +349,102 @@ if (SpeechRecognitionClass) {
     isListening = false;
     micBtn.classList.remove("listening");
     inputEl.placeholder = "Talk to Primo or click the mic...";
+    if (handsFreeEnabled && !isBusy && !currentAudio) {
+      scheduleHandsFreeListen(500);
+    }
   };
 } else {
   micBtn.disabled = true;
   micBtn.title = "Voice input requires Chrome or Edge";
+  handsFreeBtn.disabled = true;
+  handsFreeBtn.title = "Hands-free requires Chrome or Edge";
 }
 
 micBtn.addEventListener("click", () => {
+  touchActivity();
   if (!recognition || isBusy) return;
   stopSpeaking();
   if (isListening) {
     recognition.stop();
   } else {
-    try {
-      recognition.start();
-    } catch (_err) {
-      // Ignore if already started
-    }
+    startListening();
   }
 });
 
+handsFreeBtn.addEventListener("click", () => {
+  touchActivity();
+  if (!recognition) return;
+  handsFreeEnabled = !handsFreeEnabled;
+  if (handsFreeEnabled) {
+    if (!voiceEnabled) {
+      voiceEnabled = true;
+      localStorage.setItem("primo_voice", "on");
+      updateVoiceButton();
+    }
+    stopSpeaking();
+    startListening();
+  } else if (isListening) {
+    recognition.stop();
+  }
+  updateHandsFreeButton();
+});
+
 voiceToggleBtn.addEventListener("click", () => {
+  touchActivity();
   voiceEnabled = !voiceEnabled;
   localStorage.setItem("primo_voice", voiceEnabled ? "on" : "off");
   if (!voiceEnabled) stopSpeaking();
   updateVoiceButton();
+});
+
+// ---------------- Manual Body Controls & Recharge ----------------
+async function manualMove(direction) {
+  touchActivity();
+  try {
+    const res = await fetch("/api/body/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ direction, duration_sec: 0.6, speed: 65 }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      updateState(data.state);
+    } else {
+      const err = await res.json();
+      addMessage("error", err.detail || "Could not move.");
+    }
+  } catch (err) {
+    console.error("Move error:", err);
+  }
+}
+
+document.querySelectorAll(".dpad-btn").forEach((btn) => {
+  btn.addEventListener("click", () => manualMove(btn.dataset.dir));
+});
+
+window.addEventListener("keydown", (e) => {
+  if (document.activeElement === inputEl || document.activeElement === voiceSelect) return;
+  const keyMap = {
+    ArrowUp: "forward",
+    ArrowDown: "backward",
+    ArrowLeft: "spin_left",
+    ArrowRight: "spin_right",
+  };
+  const dir = keyMap[e.key];
+  if (dir) {
+    e.preventDefault();
+    manualMove(dir);
+  }
+});
+
+rechargeBtn.addEventListener("click", async () => {
+  touchActivity();
+  const res = await fetch("/api/body/recharge", { method: "POST" });
+  if (res.ok) {
+    const data = await res.json();
+    updateState(data.state);
+    playCompanionChirp("happy_chirp");
+  }
 });
 
 // ---------------- UI & Chat Logic ----------------
@@ -306,9 +497,10 @@ function updateState(state) {
   const b = state.body;
   const limit = state.room_limit_cm || 200;
   currentMood = b.eye_mood || "neutral";
+  isIdleSleepy = false;
 
   faceStage.className = `face-stage mood-${currentMood}`;
-  moodLabel.textContent = (b.eye_mood || "neutral").toUpperCase();
+  moodLabel.textContent = currentMood.toUpperCase();
   headAngles.textContent = `${b.head_pan}°, ${b.head_tilt}°`;
 
   const panPx = (b.head_pan / 90) * 18;
@@ -349,8 +541,11 @@ async function loadState() {
 
 async function sendMessage(text) {
   if (!text.trim() || isBusy) return;
+  touchActivity();
   if (isListening && recognition) recognition.stop();
   stopSpeaking();
+
+  const imageData = captureCameraFrame();
 
   isBusy = true;
   addMessage("user", text);
@@ -366,7 +561,7 @@ async function sendMessage(text) {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, image_data: imageData }),
     });
     const data = await res.json();
     thinkingEl.remove();
@@ -402,6 +597,7 @@ document.querySelectorAll(".chip-btn").forEach((btn) => {
 });
 
 resetBtn.addEventListener("click", async () => {
+  touchActivity();
   stopSpeaking();
   const res = await fetch("/api/reset", { method: "POST" });
   if (res.ok) {
@@ -412,6 +608,7 @@ resetBtn.addEventListener("click", async () => {
   }
 });
 
+// ---------------- Living Idle Companion Behaviors ----------------
 setInterval(() => {
   if (Math.random() < 0.45) {
     faceStage.classList.add("blink");
@@ -419,6 +616,30 @@ setInterval(() => {
   }
 }, 3200);
 
+setInterval(() => {
+  if (isBusy || isListening || currentAudio) return;
+  const idleSec = (Date.now() - lastInteractionAt) / 1000;
+
+  if (idleSec >= 60) {
+    if (!isIdleSleepy) {
+      isIdleSleepy = true;
+      faceStage.className = "face-stage mood-sleepy";
+      moodLabel.textContent = "SLEEPY";
+      headRig.style.transform = "translate(0px, 6px) rotate(-3deg)";
+    }
+    return;
+  }
+
+  // Subtle curious idle glance
+  if (Math.random() < 0.55) {
+    const dx = Math.round((Math.random() - 0.5) * 16);
+    const dy = Math.round((Math.random() - 0.5) * 8);
+    const rot = Math.round(dx * 0.35);
+    headRig.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg)`;
+  }
+}, 7000);
+
 updateVoiceButton();
+updateHandsFreeButton();
 loadState();
 inputEl.focus();
