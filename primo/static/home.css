@@ -1,0 +1,553 @@
+/* Golden-Amber JARVIS HUD — Home Page Only */
+:root {
+  --hud-bg: #090b0f;
+  --hud-panel: rgba(16, 19, 26, 0.72);
+  --hud-border: rgba(244, 185, 66, 0.22);
+  --hud-border-strong: rgba(244, 185, 66, 0.55);
+  --gold: #f4b942;
+  --gold-bright: #ffd97d;
+  --gold-soft: rgba(244, 185, 66, 0.12);
+  --gold-glow: rgba(244, 185, 66, 0.42);
+  --hud-text: #f3f4f6;
+  --hud-muted: #939dad;
+  --hud-green: #4ade80;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body.jarvis-body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-color: var(--hud-bg);
+  color: var(--hud-text);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Drifting subtle golden diagonal HUD lines */
+body.jarvis-body::before {
+  content: "";
+  position: fixed;
+  inset: -64px;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(244, 185, 66, 0.05) 0px,
+      rgba(244, 185, 66, 0.05) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgba(244, 185, 66, 0.025) 0px,
+      rgba(244, 185, 66, 0.025) 1px,
+      transparent 1px,
+      transparent 44px
+    );
+  animation: jarvisDrift 26s linear infinite;
+}
+
+/* Radial golden core vignette */
+body.jarvis-body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(244, 185, 66, 0.12) 0%, rgba(9, 11, 15, 0.72) 52%, rgba(9, 11, 15, 0.94) 100%);
+}
+
+@keyframes jarvisDrift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(62.225px, 62.225px, 0); }
+}
+
+a { color: inherit; text-decoration: none; }
+
+.mono {
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+/* ---------------- Top HUD Bar ---------------- */
+.hud-topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--hud-border);
+  background: rgba(11, 14, 19, 0.82);
+  backdrop-filter: blur(10px);
+  gap: 12px;
+}
+
+.hud-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  font-size: 0.98rem;
+}
+
+.hud-brand span {
+  color: var(--hud-muted);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  font-size: 0.76rem;
+}
+
+.hud-clock-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+  background: rgba(244, 185, 66, 0.05);
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  color: var(--gold-bright);
+}
+
+.hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hud-green);
+  box-shadow: 0 0 8px var(--hud-green);
+  animation: dotPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.hud-top-right {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hud-btn-outline {
+  padding: 7px 16px;
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--gold);
+  border: 1px solid var(--hud-border-strong);
+  border-radius: 6px;
+  background: var(--gold-soft);
+  transition: all 0.18s ease;
+}
+
+.hud-btn-outline:hover {
+  background: var(--gold);
+  color: #111317;
+  box-shadow: 0 0 20px var(--gold-glow);
+}
+
+/* ---------------- Main 3-Column HUD Stage ---------------- */
+.hud-stage {
+  flex: 1;
+  max-width: 1220px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 24px 36px;
+  display: grid;
+  grid-template-columns: 280px 1fr 280px;
+  gap: 24px;
+  align-items: center;
+}
+
+.hud-wing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Corner-bracketed JARVIS Glass Panel */
+.hud-panel {
+  position: relative;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-border);
+  border-radius: 6px;
+  padding: 15px 16px;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hud-panel::before,
+.hud-panel::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  border-color: var(--gold);
+  border-style: solid;
+}
+
+.hud-panel::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+
+.hud-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
+
+.hud-panel:hover {
+  border-color: var(--hud-border-strong);
+  box-shadow: 0 0 22px rgba(244, 185, 66, 0.1);
+}
+
+.hud-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+
+.hud-tag {
+  font-size: 0.65rem;
+  color: var(--hud-muted);
+  letter-spacing: 0.08em;
+}
+
+.hud-value-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.hud-big-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--hud-text);
+  letter-spacing: 0.04em;
+}
+
+.hud-sub {
+  font-size: 0.78rem;
+  color: var(--hud-muted);
+  line-height: 1.48;
+}
+
+.hud-bar {
+  height: 6px;
+  background: rgba(244, 185, 66, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.hud-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #d99116, var(--gold-bright));
+  box-shadow: 0 0 10px var(--gold-glow);
+  transition: width 0.4s ease;
+}
+
+.nav-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.nav-cell {
+  background: rgba(244, 185, 66, 0.05);
+  border: 1px solid rgba(244, 185, 66, 0.14);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.nav-cell span {
+  display: block;
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  color: var(--hud-muted);
+  margin-bottom: 3px;
+}
+
+.nav-cell strong {
+  font-size: 0.92rem;
+  color: var(--gold-bright);
+}
+
+/* Subtle Neural Matrix Bars */
+.neural-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 36px;
+  margin-top: 6px;
+}
+
+.neural-bars span {
+  flex: 1;
+  background: linear-gradient(to top, rgba(244, 185, 66, 0.25), var(--gold));
+  border-radius: 2px;
+  height: 35%;
+  animation: waveBar 1.8s ease-in-out infinite;
+}
+
+.neural-bars span:nth-child(2) { animation-delay: 0.18s; }
+.neural-bars span:nth-child(3) { animation-delay: 0.36s; }
+.neural-bars span:nth-child(4) { animation-delay: 0.54s; }
+.neural-bars span:nth-child(5) { animation-delay: 0.72s; }
+.neural-bars span:nth-child(6) { animation-delay: 0.9s; }
+.neural-bars span:nth-child(7) { animation-delay: 0.6s; }
+.neural-bars span:nth-child(8) { animation-delay: 0.3s; }
+.neural-bars span:nth-child(9) { animation-delay: 0.12s; }
+.neural-bars span:nth-child(10) { animation-delay: 0.45s; }
+
+@keyframes waveBar {
+  0%, 100% { height: 22%; opacity: 0.55; }
+  50% { height: 92%; opacity: 1; }
+}
+
+/* ---------------- Centerpiece JARVIS Core + Eyes ---------------- */
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+
+.jarvis-core {
+  position: relative;
+  width: 300px;
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jarvis-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(244, 185, 66, 0.32));
+}
+
+.ring-cw-slow {
+  transform-origin: 150px 150px;
+  animation: spinCW 34s linear infinite;
+}
+
+.ring-ccw-med {
+  transform-origin: 150px 150px;
+  animation: spinCCW 20s linear infinite;
+}
+
+.ring-cw-fast {
+  transform-origin: 150px 150px;
+  animation: spinCW 13s linear infinite;
+}
+
+@keyframes spinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+/* Cursor-tracking companion eyes inside the JARVIS core */
+.core-face {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.head-rig {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.eye-housing {
+  width: 74px;
+  height: 54px;
+  background: linear-gradient(145deg, #2d323e, #151921);
+  border: 2px solid rgba(244, 185, 66, 0.65);
+  border-radius: 20px 24px 18px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 18px rgba(244, 185, 66, 0.2), inset 0 2px 6px rgba(255, 255, 255, 0.06);
+  position: relative;
+  transition: transform 0.3s ease, border-color 0.3s ease;
+}
+
+.eye-housing.right { border-radius: 24px 20px 18px 18px; }
+
+.lens {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #232a38, #090b10 76%);
+  border: 1.5px solid rgba(244, 185, 66, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.pupil {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff0b8, var(--gold) 65%, #b4690e 100%);
+  box-shadow: 0 0 16px var(--gold-glow);
+  transition: transform 0.12s ease-out;
+}
+
+.glint {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  top: 8px;
+  left: 10px;
+}
+
+.eyelid {
+  position: absolute;
+  top: -100%;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #12161e;
+  transition: top 0.13s ease;
+  z-index: 2;
+}
+
+.blink .eyelid { top: 0%; }
+
+.mood-happy .eye-housing.left { transform: rotate(-5deg); }
+.mood-happy .eye-housing.right { transform: rotate(5deg); }
+.mood-curious .eye-housing.left { transform: rotate(-9deg) translateY(-2px); }
+.mood-curious .eye-housing.right { transform: rotate(-3deg) translateY(2px); }
+
+.core-title {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--hud-text);
+  margin-top: 2px;
+}
+
+.core-state {
+  font-size: 0.74rem;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+
+.core-desc {
+  max-width: 420px;
+  font-size: 0.9rem;
+  color: var(--hud-muted);
+  line-height: 1.55;
+}
+
+.hud-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 26px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #e5a324, var(--gold-bright));
+  color: #101216;
+  font-weight: 700;
+  font-size: 0.86rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 0 26px rgba(244, 185, 66, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+.hud-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 34px rgba(244, 185, 66, 0.52);
+}
+
+.hud-cta:active { transform: translateY(0); }
+
+/* Right Wing Subsystem Status */
+.subsys-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--hud-text);
+  margin-bottom: 5px;
+}
+
+.subsys-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  color: var(--gold-bright);
+}
+
+.subsys-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+
+/* ---------------- Reduced Motion & Responsive ---------------- */
+@media (prefers-reduced-motion: reduce) {
+  body.jarvis-body::before,
+  .ring-cw-slow,
+  .ring-ccw-med,
+  .ring-cw-fast,
+  .neural-bars span,
+  .hud-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .hud-topbar {
+    grid-template-columns: 1fr auto;
+  }
+  .hud-clock-bar { display: none; }
+  .hud-stage {
+    grid-template-columns: 1fr;
+    max-width: 560px;
+  }
+  .hud-center { order: -1; }
+}
