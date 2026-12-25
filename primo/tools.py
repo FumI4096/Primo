@@ -12,6 +12,8 @@ import requests
 from bs4 import BeautifulSoup
 from ddgs import DDGS
 
+from primo.config import settings
+
 if TYPE_CHECKING:
     from primo.body import RobotBody
 
@@ -76,19 +78,9 @@ class WorkspaceTools:
         allowed_dirs: list[Path | str] | None = None,
         body: RobotBody | None = None,
     ) -> None:
-        raw_dirs = allowed_dirs or self._dirs_from_env()
+        raw_dirs = allowed_dirs or list(settings.allowed_dirs)
         self.allowed_dirs: list[Path] = [Path(d).resolve() for d in raw_dirs]
         self.body = body
-
-    @staticmethod
-    def _dirs_from_env() -> list[Path]:
-        env_val = os.getenv("PRIMO_ALLOWED_DIRS", "").strip()
-        if env_val:
-            parts = [p.strip() for p in env_val.split(";") if p.strip()]
-            return [Path(p) for p in parts]
-        # Default: allow Primo's own project folder and its parent Projects folder.
-        project_root = Path(__file__).resolve().parent.parent
-        return [project_root, project_root.parent]
 
     def _log(self, msg: str) -> None:
         if self.body is not None:

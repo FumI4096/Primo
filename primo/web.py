@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
-from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -15,21 +12,17 @@ import uvicorn
 
 from primo.agent import PrimoAgent
 from primo.body import ROOM_LIMIT_CM, RobotBody
+from primo.config import MOOD_PROSODY, PRIMO_VOICES, STATIC_DIR, settings
 from primo.memory import PrimoMemory
 from primo.tools import ResearchTools, WorkspaceTools
 
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-STATIC_DIR = Path(__file__).resolve().parent / "static"
-
-load_dotenv(PROJECT_ROOT / ".env")
 
 app = FastAPI(title="Primo — Companion AI Agent")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _lock = threading.Lock()
 _body = RobotBody()
-_memory = PrimoMemory(PROJECT_ROOT / "primo_memory.json")
+_memory = PrimoMemory(settings.memory_file)
 _workspace = WorkspaceTools(body=_body)
 _research = ResearchTools(body=_body)
 _agent: PrimoAgent | None = None
@@ -48,9 +41,8 @@ def _get_agent() -> PrimoAgent:
 
 
 def _snapshot_state() -> dict:
-    agent = _get_agent()
+    _get_agent()
     return {
-        "model": agent.model,
         "room_limit_cm": ROOM_LIMIT_CM,
         "body": {
             "x_cm": _body.x_cm,
@@ -62,31 +54,11 @@ def _snapshot_state() -> dict:
             "battery_pct": _body.battery_pct,
         },
         "memories": _memory.recall_all(),
-        "allowed_dirs": [str(d) for d in _workspace.allowed_dirs],
     }
 
 
 class ChatRequest(BaseModel):
     message: str
-
-
-PRIMO_VOICES: dict[str, str] = {
-    "ana": "en-US-AnaNeural",
-    "ava": "en-US-AvaMultilingualNeural",
-    "aria": "en-US-AriaNeural",
-    "maisie": "en-GB-MaisieNeural",
-    "rosa": "en-PH-RosaNeural",
-    "blessica": "fil-PH-BlessicaNeural",
-}
-
-MOOD_PROSODY: dict[str, tuple[str, str]] = {
-    "happy": ("+6%", "+6Hz"),
-    "excited": ("+10%", "+8Hz"),
-    "curious": ("+2%", "+4Hz"),
-    "sad": ("-8%", "-6Hz"),
-    "sleepy": ("-12%", "-8Hz"),
-    "neutral": ("+2%", "+2Hz"),
-}
 
 
 class TTSRequest(BaseModel):
@@ -166,10 +138,8 @@ def reset_session() -> dict:
 
 
 def main() -> None:
-    host = os.getenv("PRIMO_WEB_HOST", "127.0.0.1")
-    port = int(os.getenv("PRIMO_WEB_PORT", "8000"))
-    print(f"Primo — Companion AI Agent running at http://{host}:{port}")
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    print(f"Primo — Companion AI Agent running at http://{settings.web_host}:{settings.web_port}")
+    uvicorn.run(app, host=settings.web_host, port=settings.web_port, log_level="warning")
 
 
 if __name__ == "__main__":

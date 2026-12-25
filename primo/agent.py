@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import time
 from typing import Any, Callable
 
@@ -8,13 +7,12 @@ from google import genai
 from google.genai import types
 
 from primo.body import RobotBody
+from primo.config import settings
 from primo.memory import PrimoMemory
 from primo.tools import ResearchTools, WorkspaceTools
 
 
-MAX_STEPS = 10
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_THINKING_LEVEL = "LOW"
+MAX_STEPS = settings.max_steps
 
 BASE_SYSTEM_PROMPT = """\
 You are Primo, a friendly, curious, expressive Companion AI Agent on wheels.
@@ -53,13 +51,10 @@ class PrimoAgent:
         self.workspace = workspace or WorkspaceTools(body=self.body)
         self.research = research or ResearchTools(body=self.body)
 
-        self.model = model or os.getenv("PRIMO_MODEL", DEFAULT_MODEL)
-        level_name = (
-            thinking_level
-            or os.getenv("PRIMO_THINKING_LEVEL", DEFAULT_THINKING_LEVEL)
-        ).upper()
+        self.model = model or settings.model
+        level_name = (thinking_level or settings.thinking_level).upper()
         self.thinking_level = types.ThinkingLevel[level_name]
-        self._client = genai.Client()  # Reads GEMINI_API_KEY from environment
+        self._client = genai.Client(api_key=settings.gemini_api_key or None)
         self._history: list[types.Content] = []
 
         self._tool_functions: list[Callable[..., dict]] = [

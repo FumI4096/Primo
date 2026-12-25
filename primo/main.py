@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import os
 import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
@@ -12,6 +9,7 @@ from rich.text import Text
 
 from primo.agent import PrimoAgent
 from primo.body import RobotBody
+from primo.config import settings
 from primo.memory import PrimoMemory
 from primo.tools import ResearchTools, WorkspaceTools
 
@@ -35,10 +33,7 @@ def render_status(body: RobotBody, model: str) -> Panel:
 
 
 def main() -> None:
-    project_root = Path(__file__).resolve().parent.parent
-    load_dotenv(project_root / ".env")
-
-    if not os.getenv("GEMINI_API_KEY"):
+    if not settings.has_api_key:
         console.print(
             Panel(
                 "Missing [bold]GEMINI_API_KEY[/bold]!\n\n"
@@ -52,7 +47,7 @@ def main() -> None:
         sys.exit(1)
 
     body = RobotBody()
-    memory = PrimoMemory(project_root / "primo_memory.json")
+    memory = PrimoMemory(settings.memory_file)
     workspace = WorkspaceTools(body=body)
     research = ResearchTools(body=body)
     agent = PrimoAgent(
