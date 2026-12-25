@@ -1,11 +1,15 @@
 """Unit tests for Primo's body, memory, file sandbox, webpage extractor, and web routes."""
 
+import base64
 from pathlib import Path
 import tempfile
 import unittest
 
+from fastapi import HTTPException
+
 from primo.body import RobotBody
 from primo.memory import PrimoMemory
+from primo.routes import MoveRequest, _decode_image_data_url, manual_move, recharge_body
 from primo.tools import (
     ResearchTools,
     WorkspaceTools,
@@ -36,6 +40,13 @@ class TestPrimoBody(unittest.TestCase):
         res = body.move_head(pan=120, tilt=-90)
         self.assertEqual(res["head_pan"], 90)
         self.assertEqual(res["head_tilt"], -45)
+
+    def test_recharge(self) -> None:
+        body = RobotBody(battery_pct=20.0, eye_mood="sleepy")
+        res = body.recharge()
+        self.assertTrue(res["ok"])
+        self.assertEqual(body.battery_pct, 100.0)
+        self.assertEqual(body.eye_mood, "happy")
 
 
 class TestPrimoMemory(unittest.TestCase):
@@ -125,6 +136,21 @@ class TestWorkspaceAndWeb(unittest.TestCase):
             ok, _reason = is_safe_public_url(bad_url)
             self.assertFalse(ok, f"Expected SSRF block for {bad_url}")
             self.assertFalse(rt.read_webpage(bad_url)["ok"])
+
+    def test_camera_image_decode_and_body_routes(self) -> None:
+        sample = base64.b64encode(b"fake-jpeg-bytes").decode("ascii")
+        raw, mime = _decode_image_data_url(f"data:image/jpeg;base64,{sample}")
+        self.assertEqual(raw, b"fake-jpeg-bytes")
+        self.assertEqual(mime, "image/jpeg")
+
+        with self.assertRaises(HTTPException):
+            _decode_image_data_url("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
+
+        moved = manual_move(MoveRequest(direction="forward", duration_sec=0.5, speed=50))
+        self.assertTrue(moved["ok"])
+        recharged = recharge_body()
+        self.assertTrue(recharged["ok"])
+        self.assertEqual(recharged["state"]["body"]["battery_pct"], 100.0)
 
 
 if __name__ == "__main__":
