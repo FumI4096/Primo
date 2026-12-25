@@ -4,12 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Primo — Companion Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body class="app-body">
   <header class="topbar">
     <a href="/" class="brand">PRIMO <span class="brand-sub">Companion AI Agent</span></a>
     <div class="nav-actions">
+      <select id="voiceSelect" class="voice-select" title="Choose Primo's neural voice" aria-label="Voice">
+        <option value="ana">Ana (Playful EN)</option>
+        <option value="ava">Ava (Multilingual)</option>
+        <option value="aria">Aria (Warm EN)</option>
+        <option value="maisie">Maisie (UK EN)</option>
+        <option value="rosa">Rosa (PH EN)</option>
+        <option value="blessica">Blessica (Filipino)</option>
+      </select>
+      <button class="btn-ghost active" id="voiceToggleBtn" title="Toggle Primo's voice and sound effects">Voice: On</button>
       <a href="/" class="btn-ghost">Home</a>
       <button class="btn-ghost" id="resetBtn" title="Reset simulated body & chat">Reset</button>
     </div>
@@ -97,12 +106,19 @@
       </div>
 
       <form class="composer" id="chatForm">
-        <input id="chatInput" type="text" placeholder="Talk to Primo..." autocomplete="off" />
+        <button id="micBtn" class="btn-mic" type="button" title="Speak to Primo" aria-label="Voice input">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+          </svg>
+        </button>
+        <input id="chatInput" type="text" placeholder="Talk to Primo or click the mic..." autocomplete="off" />
         <button id="sendBtn" class="btn-primary" type="submit">Send</button>
       </form>
     </section>
   </main>
 
-  <script src="/static/chat.js" defer></script>
+  <script src="/static/chat.js?v=3" defer></script>
 </body>
 </html>
