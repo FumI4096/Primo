@@ -12,7 +12,7 @@ from primo.memory import PrimoMemory
 from primo.tools import ResearchTools, WorkspaceTools
 
 
-MAX_STEPS = settings.max_steps
+MAX_STEPS = settings.api.max_steps
 
 BASE_SYSTEM_PROMPT = """\
 You are Primo, a friendly, curious, expressive Companion AI Agent on wheels.
@@ -51,10 +51,10 @@ class PrimoAgent:
         self.workspace = workspace or WorkspaceTools(body=self.body)
         self.research = research or ResearchTools(body=self.body)
 
-        self.model = model or settings.model
-        level_name = (thinking_level or settings.thinking_level).upper()
+        self.model = model or settings.api.model
+        level_name = (thinking_level or settings.api.thinking_level).upper()
         self.thinking_level = types.ThinkingLevel[level_name]
-        self._client = genai.Client(api_key=settings.gemini_api_key or None)
+        self._client = genai.Client(api_key=settings.api.gemini_api_key or None)
         self._history: list[types.Content] = []
 
         self._tool_functions: list[Callable[..., dict]] = [
@@ -85,11 +85,14 @@ class PrimoAgent:
         return prompt
 
     def _generate_with_retry(
-        self, config: types.GenerateContentConfig, max_retries: int = 3
+        self,
+        config: types.GenerateContentConfig,
+        max_retries: int | None = None,
     ) -> types.GenerateContentResponse:
         """Retry temporary 503 high-demand spikes automatically with short backoff."""
-        delay = 1.5
-        for attempt in range(max_retries):
+        retries = max_retries or settings.api.max_retries
+        delay = settings.api.retry_delay_sec
+        for attempt in range(retries):
             try:
                 return self._client.models.generate_content(
                     model=self.model,
@@ -98,7 +101,7 @@ class PrimoAgent:
                 )
             except Exception as exc:  # noqa: BLE001
                 is_transient = "503" in str(exc) or "UNAVAILABLE" in str(exc)
-                if not is_transient or attempt == max_retries - 1:
+                if not is_transient or attempt == retries - 1:
                     raise
                 time.sleep(delay)
                 delay *= 2
@@ -120,7 +123,7 @@ class PrimoAgent:
             thinking_config=types.ThinkingConfig(
                 thinking_level=self.thinking_level
             ),
-            temperature=0.7,
+            temperature=settings.api.temperature,
         )
 
         try:

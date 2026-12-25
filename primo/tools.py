@@ -286,7 +286,7 @@ class ResearchTools:
             try:
                 resp = requests.get(
                     current_url,
-                    timeout=12,
+                    timeout=settings.api.web_timeout_sec,
                     allow_redirects=False,
                     headers={"User-Agent": "PrimoCompanionBot/1.0"},
                 )
