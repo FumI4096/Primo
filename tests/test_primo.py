@@ -1,0 +1,95 @@
+"""Unit tests for Primo's body, memory, file sandbox, webpage extractor, and web routes."""
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from primo.body import RobotBody
+from primo.memory import PrimoMemory
+from primo.tools import WorkspaceTools, extract_readable_text
+from primo.web import serve_chat, serve_home
+
+
+class TestPrimoBody(unittest.TestCase):
+    def test_drive_and_boundary_reflex(self) -> None:
+        body = RobotBody()
+        res = body.drive("forward", duration_sec=2.0, speed=50)
+        self.assertTrue(res["ok"])
+        self.assertFalse(res["obstacle_detected"])
+        self.assertGreater(body.y_cm, 0)
+
+        res2 = body.drive("forward", duration_sec=5.0, speed=100)
+        self.assertTrue(res2["ok"])
+        self.assertTrue(res2["obstacle_detected"])
+        self.assertEqual(body.y_cm, 200.0)
+
+    def test_expression_and_head(self) -> None:
+        body = RobotBody()
+        self.assertTrue(body.set_expression("curious")["ok"])
+        self.assertEqual(body.ascii_face(), "[ (o)   (O) ]")
+        res = body.move_head(pan=120, tilt=-90)
+        self.assertEqual(res["head_pan"], 90)
+        self.assertEqual(res["head_tilt"], -45)
+
+
+class TestPrimoMemory(unittest.TestCase):
+    def test_remember_recall_forget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mem = PrimoMemory(Path(tmp) / "mem.json")
+            mem.remember("User is building a Companion AI Agent named Primo")
+            self.assertEqual(len(mem.recall_all()), 1)
+
+            mem2 = PrimoMemory(Path(tmp) / "mem.json")
+            self.assertEqual(
+                mem2.recall_all(),
+                ["User is building a Companion AI Agent named Primo"],
+            )
+
+            removed = mem2.forget("companion")
+            self.assertEqual(removed["removed"], 1)
+            self.assertEqual(mem2.recall_all(), [])
+
+
+class TestWorkspaceAndWeb(unittest.TestCase):
+    def test_file_sandbox_list_read_search(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.txt").write_text(
+                "Hello Primo!\nCompanion AI Agent ready.\n", encoding="utf-8"
+            )
+            ws = WorkspaceTools(allowed_dirs=[root])
+
+            listed = ws.list_files()
+            self.assertTrue(listed["ok"])
+            self.assertIn("notes.txt", listed["entries"])
+
+            read = ws.read_file("notes.txt")
+            self.assertTrue(read["ok"])
+            self.assertIn("Companion AI Agent ready.", read["content"])
+
+            found = ws.search_files("companion")
+            self.assertTrue(found["ok"])
+            self.assertEqual(len(found["matches"]), 1)
+
+            blocked = ws.read_file("../../../Windows/win.ini")
+            self.assertFalse(blocked["ok"])
+            self.assertIn("Access denied", blocked["error"])
+
+    def test_extract_readable_text(self) -> None:
+        html = (
+            "<html><head><script>evil()</script><style>body{}</style></head>"
+            "<body><nav>Menu</nav><main><h1>Primo</h1><p>Hello world!</p></main></body></html>"
+        )
+        text = extract_readable_text(html)
+        self.assertIn("Primo", text)
+        self.assertIn("Hello world!", text)
+        self.assertNotIn("evil()", text)
+        self.assertNotIn("Menu", text)
+
+    def test_web_pages_exist(self) -> None:
+        self.assertTrue(Path(serve_home().path).exists())
+        self.assertTrue(Path(serve_chat().path).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

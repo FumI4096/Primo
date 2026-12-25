@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primo — Companion Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="app-body">
+  <header class="topbar">
+    <a href="/" class="brand">PRIMO <span class="brand-sub">Companion AI Agent</span></a>
+    <div class="nav-actions">
+      <a href="/" class="btn-ghost">Home</a>
+      <button class="btn-ghost" id="resetBtn" title="Reset simulated body & chat">Reset</button>
+    </div>
+  </header>
+
+  <main class="dashboard-main">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-title">
+          <span>Companion Eyes</span>
+          <span id="headAngles">0°, 0°</span>
+        </div>
+        <div class="face-stage" id="faceStage">
+          <div class="head-rig" id="headRig">
+            <div class="eye-housing left">
+              <div class="lens">
+                <div class="eyelid"></div>
+                <div class="pupil"></div>
+                <div class="glint"></div>
+              </div>
+            </div>
+            <div class="eye-housing right">
+              <div class="lens">
+                <div class="eyelid"></div>
+                <div class="pupil"></div>
+                <div class="glint"></div>
+              </div>
+            </div>
+          </div>
+          <div class="neck-bar"></div>
+          <div class="mood-label" id="moodLabel">NEUTRAL</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Room Radar</span>
+          <span id="posLabel">(0, 0) cm</span>
+        </div>
+        <div class="radar">
+          <div class="rover" id="rover">
+            <div class="rover-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Telemetry</span></div>
+        <div class="stats-grid">
+          <div class="stat">
+            <span>Battery</span>
+            <strong id="batteryText">100%</strong>
+            <div class="battery-bar"><div class="battery-fill" id="batteryFill"></div></div>
+          </div>
+          <div class="stat">
+            <span>Heading</span>
+            <strong id="headingText">0°</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Memories</span>
+          <span id="memoryCount">0</span>
+        </div>
+        <div class="memory-list" id="memoryList">
+          <div style="color:var(--muted); font-size:0.78rem;">No memories saved yet.</div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="chat-section">
+      <div class="messages" id="messages">
+        <div class="msg primo">
+          <div class="bubble">Hi! I'm <strong>Primo</strong>, your Companion AI Agent. Talk to me, tell me to roll around, ask me to read files in your allowed folders, or have me research anything on the web!</div>
+        </div>
+      </div>
+
+      <div class="quick-prompts">
+        <button class="chip-btn" data-prompt="Hey Primo! Do a happy wiggle and say hi!">Happy wiggle</button>
+        <button class="chip-btn" data-prompt="Drive forward and spin right to explore the room!">Explore room</button>
+        <button class="chip-btn" data-prompt="List the files in D:\COLLEGE-BSIT\Projects\primo">Check my files</button>
+        <button class="chip-btn" data-prompt="Search the web for 3 cool facts about robotics!">Quick research</button>
+      </div>
+
+      <form class="composer" id="chatForm">
+        <input id="chatInput" type="text" placeholder="Talk to Primo..." autocomplete="off" />
+        <button id="sendBtn" class="btn-primary" type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/static/chat.js" defer></script>
+</body>
+</html>

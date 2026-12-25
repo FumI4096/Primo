@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primo — Companion AI Agent</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand">PRIMO <span class="brand-sub">Companion AI Agent</span></a>
+    <div class="nav-actions">
+      <a href="/chat" class="btn-primary" style="padding:7px 14px; font-size:0.84rem;">Open Chat</a>
+    </div>
+  </header>
+
+  <main class="home-wrap">
+    <section class="hero">
+      <div>
+        <div class="hero-badge"><span class="status-dot"></span> Companion AI Agent Online</div>
+        <h1>Meet Primo, your personal Companion AI Agent.</h1>
+        <p>
+          Primo combines an expressive robotic persona with practical tools:
+          she can move around her room, remember facts about you, read your project files,
+          and research topics on the web.
+        </p>
+        <div class="hero-cta">
+          <a href="/chat" class="btn-primary">Launch Companion Dashboard &rarr;</a>
+          <span class="pill" id="memoryPill">Memories: <strong>0</strong></span>
+          <span class="pill" id="batteryPill">Battery: <strong>100%</strong></span>
+        </div>
+      </div>
+
+      <div class="face-stage mood-happy" id="homeFace" style="height:190px; border:1px solid var(--border);">
+        <div class="head-rig">
+          <div class="eye-housing left">
+            <div class="lens">
+              <div class="eyelid"></div>
+              <div class="pupil"></div>
+              <div class="glint"></div>
+            </div>
+          </div>
+          <div class="eye-housing right">
+            <div class="lens">
+              <div class="eyelid"></div>
+              <div class="pupil"></div>
+              <div class="glint"></div>
+            </div>
+          </div>
+        </div>
+        <div class="neck-bar"></div>
+        <div class="mood-label" id="homeMood">READY</div>
+      </div>
+    </section>
+
+    <section class="feature-grid">
+      <div class="feature-card">
+        <h3>Expressive Companion Body</h3>
+        <p>Simulated wheels, head pan/tilt servos, live room radar, and obstacle reflexes—ready to swap onto real Raspberry Pi hardware later.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Sandboxed File Explorer</h3>
+        <p>Safely lists, searches, and reads your local notes and project files inside your approved folders.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Live Web Research &amp; Memory</h3>
+        <p>Searches the web, reads articles, and saves important things you share into persistent memory across sessions.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const homeFace = document.getElementById("homeFace");
+    const homeHeadRig = homeFace.querySelector(".head-rig");
+    const homeLenses = Array.from(homeFace.querySelectorAll(".lens"));
+
+    // Make Primo's eyes and head subtly follow the cursor (Home Page only)
+    window.addEventListener("mousemove", (e) => {
+      const stageRect = homeFace.getBoundingClientRect();
+      const stageCx = stageRect.left + stageRect.width / 2;
+      const stageCy = stageRect.top + stageRect.height / 2;
+
+      const normX = Math.max(-1, Math.min(1, (e.clientX - stageCx) / (window.innerWidth * 0.45)));
+      const normY = Math.max(-1, Math.min(1, (e.clientY - stageCy) / (window.innerHeight * 0.45)));
+      homeHeadRig.style.transform = `translate(${normX * 8}px, ${normY * 5}px) rotate(${normX * 4}deg)`;
+
+      homeLenses.forEach((lens) => {
+        const pupil = lens.querySelector(".pupil");
+        const rect = lens.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const angle = Math.atan2(dy, dx);
+        const dist = Math.min(8, Math.hypot(dx, dy) / 22);
+        const px = Math.cos(angle) * dist;
+        const py = Math.sin(angle) * dist;
+        pupil.style.transform = `translate(${px}px, ${py}px)`;
+      });
+    });
+
+    document.addEventListener("mouseleave", () => {
+      homeHeadRig.style.transform = "translate(0px, 0px) rotate(0deg)";
+      homeLenses.forEach((lens) => {
+        lens.querySelector(".pupil").style.transform = "translate(0px, 0px)";
+      });
+    });
+
+    setInterval(() => {
+      if (Math.random() < 0.45) {
+        homeFace.classList.add("blink");
+        setTimeout(() => homeFace.classList.remove("blink"), 150);
+      }
+    }, 3200);
+
+    fetch("/api/state")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => {
+        if (!s) return;
+        document.getElementById("memoryPill").innerHTML = `Memories: <strong>${(s.memories || []).length}</strong>`;
+        document.getElementById("batteryPill").innerHTML = `Battery: <strong>${s.body.battery_pct.toFixed(0)}%</strong>`;
+        document.getElementById("homeMood").textContent = (s.body.eye_mood || "neutral").toUpperCase();
+        homeFace.className = `face-stage mood-${s.body.eye_mood || "happy"}`;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
