@@ -6,7 +6,13 @@ import unittest
 
 from primo.body import RobotBody
 from primo.memory import PrimoMemory
-from primo.tools import WorkspaceTools, extract_readable_text
+from primo.tools import (
+    ResearchTools,
+    WorkspaceTools,
+    extract_readable_text,
+    is_safe_public_url,
+    is_sensitive_file,
+)
 from primo.web import serve_chat, serve_home
 
 
@@ -89,6 +95,36 @@ class TestWorkspaceAndWeb(unittest.TestCase):
     def test_web_pages_exist(self) -> None:
         self.assertTrue(Path(serve_home().path).exists())
         self.assertTrue(Path(serve_chat().path).exists())
+
+    def test_sensitive_files_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("GEMINI_API_KEY=super_secret", encoding="utf-8")
+            (root / ".env.example").write_text("GEMINI_API_KEY=your_key", encoding="utf-8")
+            (root / "private.pem").write_text("PRIVATE KEY", encoding="utf-8")
+            ws = WorkspaceTools(allowed_dirs=[root])
+
+            self.assertFalse(ws.read_file(".env")["ok"])
+            self.assertFalse(ws.read_file("private.pem")["ok"])
+            self.assertTrue(ws.read_file(".env.example")["ok"])
+
+            # Search must also skip sensitive files
+            found = ws.search_files("super_secret")
+            self.assertTrue(found["ok"])
+            self.assertEqual(found["matches"], [])
+
+    def test_ssrf_blocks_local_and_private_urls(self) -> None:
+        rt = ResearchTools()
+        for bad_url in (
+            "http://127.0.0.1:8000/api/state",
+            "http://localhost:8000/",
+            "http://192.168.1.1/",
+            "http://169.254.169.254/latest/meta-data/",
+            "file:///C:/Windows/win.ini",
+        ):
+            ok, _reason = is_safe_public_url(bad_url)
+            self.assertFalse(ok, f"Expected SSRF block for {bad_url}")
+            self.assertFalse(rt.read_webpage(bad_url)["ok"])
 
 
 if __name__ == "__main__":

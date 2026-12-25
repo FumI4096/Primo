@@ -23,13 +23,11 @@ A personal **Companion AI Agent** built in Python with the Gemini API (`google-g
 
 #### 1. Primary: Web App (Home Page + Dashboard)
 ```powershell
-cd D:\COLLEGE-BSIT\Projects\primo
 .\.venv\Scripts\python.exe -m primo.web
 ```
-Open **http://127.0.0.1:8000** in your browser.
+Open **http://127.0.0.1:8000** in your browser. *(Runs on localhost only by default—do not expose to the public internet without adding authentication.)*
 
 #### 2. Secondary: Command Line (CLI)
 ```powershell
-cd D:\COLLEGE-BSIT\Projects\primo
 .\.venv\Scripts\python.exe -m primo.main
 ```

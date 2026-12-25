@@ -7,10 +7,13 @@ without ever touching unrelated system files.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
+import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -22,6 +25,56 @@ if TYPE_CHECKING:
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".idea", ".vscode"}
 MAX_FILE_BYTES = 512_000  # 512 KB safety cap for text reading
+SENSITIVE_EXTENSIONS = {".pem", ".key", ".p12", ".pfx", ".jks"}
+SAFE_ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
+
+
+def is_sensitive_file(path: Path) -> bool:
+    """Return True if a file is likely to contain secrets or private keys."""
+    name = path.name.lower()
+    if name in SAFE_ENV_TEMPLATES:
+        return False
+    if name == ".env" or name.startswith(".env."):
+        return True
+    if path.suffix.lower() in SENSITIVE_EXTENSIONS:
+        return True
+    if name.startswith(("id_rsa", "id_ed25519", "credentials", "service-account")):
+        return True
+    if name in ("secrets.json", "secrets.yaml", "secrets.yml"):
+        return True
+    return False
+
+
+def is_safe_public_url(url: str) -> tuple[bool, str]:
+    """Validate that a URL uses http(s) and resolves only to public global IPs (SSRF guard)."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False, "URL must be a valid http:// or https:// address."
+
+    host = parsed.hostname.lower().strip(".")
+    if host == "localhost" or host.endswith(".local"):
+        return False, "Access to local hostnames is blocked."
+
+    # Check literal IP addresses directly first (no DNS needed).
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if not ip_obj.is_global:
+            return False, f"Access to non-public IP address ({ip_obj}) is blocked."
+        return True, ""
+    except ValueError:
+        pass
+
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        return False, f"Could not resolve hostname '{host}': {exc}"
+
+    for info in infos:
+        ip_str = info[4][0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if not ip_obj.is_global:
+            return False, f"Access to non-public IP address ({ip_obj}) is blocked."
+    return True, ""
 
 
 class WorkspaceTools:
@@ -113,6 +166,8 @@ class WorkspaceTools:
             return {"ok": False, "error": f"Access denied. Allowed folders: {allowed_str}"}
         if not target.exists() or not target.is_file():
             return {"ok": False, "error": f"File not found: {target}"}
+        if is_sensitive_file(target):
+            return {"ok": False, "error": f"Access denied: '{target.name}' is protected as a sensitive file."}
         if target.stat().st_size > MAX_FILE_BYTES:
             return {
                 "ok": False,
@@ -164,6 +219,8 @@ class WorkspaceTools:
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             for fname in files:
                 fpath = Path(root_str) / fname
+                if is_sensitive_file(fpath):
+                    continue
                 try:
                     if fpath.stat().st_size > MAX_FILE_BYTES:
                         continue
@@ -235,26 +292,45 @@ class ResearchTools:
             max_chars: Maximum characters of extracted text to return (clamped to 500 - 8000).
         """
         url = url.strip()
-        if not (url.startswith("http://") or url.startswith("https://")):
-            return {"ok": False, "error": "URL must start with http:// or https://"}
         max_chars = max(500, min(8000, int(max_chars)))
 
+        current_url = url
+        resp: requests.Response | None = None
+        for _hop in range(4):
+            ok, reason = is_safe_public_url(current_url)
+            if not ok:
+                return {"ok": False, "error": reason}
+            try:
+                resp = requests.get(
+                    current_url,
+                    timeout=12,
+                    allow_redirects=False,
+                    headers={"User-Agent": "PrimoCompanionBot/1.0"},
+                )
+            except requests.RequestException as exc:
+                return {"ok": False, "error": f"Failed to fetch URL: {exc}"}
+
+            if resp.is_redirect or resp.is_permanent_redirect:
+                location = resp.headers.get("location")
+                if not location:
+                    break
+                current_url = urljoin(current_url, location)
+                continue
+            break
+
+        if resp is None:
+            return {"ok": False, "error": "Failed to fetch URL."}
         try:
-            resp = requests.get(
-                url,
-                timeout=12,
-                headers={"User-Agent": "PrimoCompanionBot/1.0"},
-            )
             resp.raise_for_status()
         except requests.RequestException as exc:
             return {"ok": False, "error": f"Failed to fetch URL: {exc}"}
 
         text = extract_readable_text(resp.text)
         truncated = len(text) > max_chars
-        self._log(f"Read webpage: {url[:60]}")
+        self._log(f"Read webpage: {current_url[:60]}")
         return {
             "ok": True,
-            "url": url,
+            "url": current_url,
             "content": text[:max_chars],
             "truncated": truncated,
         }
