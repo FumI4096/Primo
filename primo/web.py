@@ -1,16 +1,3 @@
-"""FastAPI web server for Primo — Companion AI Agent.
-
-Routes:
-    GET  /          -> Simple Home Page
-    GET  /chat      -> Interactive Companion Dashboard
-    GET  /api/state -> Live status, body telemetry, memories, and model info
-    POST /api/chat  -> Send a message to Primo
-    POST /api/reset -> Reset simulated body and chat history
-
-Run with:
-    python -m primo.web
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -20,9 +7,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import edge_tts
 import uvicorn
 
 from primo.agent import PrimoAgent
@@ -80,6 +68,53 @@ def _snapshot_state() -> dict:
 
 class ChatRequest(BaseModel):
     message: str
+
+
+PRIMO_VOICES: dict[str, str] = {
+    "ana": "en-US-AnaNeural",
+    "ava": "en-US-AvaMultilingualNeural",
+    "aria": "en-US-AriaNeural",
+    "maisie": "en-GB-MaisieNeural",
+    "rosa": "en-PH-RosaNeural",
+    "blessica": "fil-PH-BlessicaNeural",
+}
+
+MOOD_PROSODY: dict[str, tuple[str, str]] = {
+    "happy": ("+6%", "+6Hz"),
+    "excited": ("+10%", "+8Hz"),
+    "curious": ("+2%", "+4Hz"),
+    "sad": ("-8%", "-6Hz"),
+    "sleepy": ("-12%", "-8Hz"),
+    "neutral": ("+2%", "+2Hz"),
+}
+
+
+class TTSRequest(BaseModel):
+    text: str
+    voice: str = "ana"
+    mood: str = "neutral"
+
+
+@app.post("/api/tts")
+async def synthesize_speech(req: TTSRequest) -> Response:
+    text = req.text.strip()[:600]
+    if not text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    voice_id = PRIMO_VOICES.get(req.voice.lower().strip(), PRIMO_VOICES["ana"])
+    rate, pitch = MOOD_PROSODY.get(req.mood.lower().strip(), MOOD_PROSODY["neutral"])
+
+    try:
+        comm = edge_tts.Communicate(text, voice_id, rate=rate, pitch=pitch)
+        chunks: list[bytes] = []
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                chunks.append(chunk["data"])
+        if not chunks:
+            raise RuntimeError("No audio generated.")
+        return Response(content=b"".join(chunks), media_type="audio/mpeg")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"TTS failed: {exc}") from exc
 
 
 @app.get("/")
