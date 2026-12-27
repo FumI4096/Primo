@@ -14,10 +14,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 load_dotenv(PROJECT_ROOT / ".env")
 
 PRIMO_VOICES: dict[str, str] = {
-    "ava": "en-US-AvaMultilingualNeural",
-    "emma": "en-US-EmmaMultilingualNeural",
-    "andrew": "en-US-AndrewMultilingualNeural",
+    "ava": "en-US-AvaNeural",
     "aria": "en-US-AriaNeural",
+    "andrew": "en-US-AndrewNeural",
+    "ryan": "en-GB-RyanNeural",
     "sonia": "en-GB-SoniaNeural",
 }
 
@@ -86,7 +86,7 @@ def load_config() -> PrimoConfig:
         max_retries=int(os.getenv("PRIMO_API_MAX_RETRIES", "3")),
         retry_delay_sec=float(os.getenv("PRIMO_API_RETRY_DELAY", "1.5")),
         default_voice=os.getenv("PRIMO_DEFAULT_VOICE", "ava").strip().lower(),
-        tts_max_chars=int(os.getenv("PRIMO_TTS_MAX_CHARS", "600")),
+        tts_max_chars=int(os.getenv("PRIMO_TTS_MAX_CHARS", "1200")),
         web_timeout_sec=int(os.getenv("PRIMO_WEB_TIMEOUT", "12")),
     )
     return PrimoConfig(

@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 
 const VOICE_LIST = [
-  { value: "ava", label: "Ava — Natural English (Default)" },
-  { value: "emma", label: "Emma — Warm Conversational English" },
-  { value: "andrew", label: "Andrew — Smooth JARVIS-Style English" },
-  { value: "aria", label: "Aria — Expressive English" },
+  { value: "ava", label: "Ava — Fast Natural English (Default)" },
+  { value: "aria", label: "Aria — Fast Expressive English" },
+  { value: "andrew", label: "Andrew — Smooth US English" },
+  { value: "ryan", label: "Ryan — British JARVIS Style" },
   { value: "sonia", label: "Sonia — Natural British English" },
 ];
 

@@ -73,6 +73,7 @@ def snapshot_state() -> dict:
             "battery_pct": _body.battery_pct,
         },
         "memories": _memory.recall_all(),
+        "memory_items": _memory.recall_items(),
         "messages": _history.list_all(),
     }
 
@@ -138,6 +139,7 @@ class WakeRequest(BaseModel):
 
 class MemoryAddRequest(BaseModel):
     fact: str
+    category: str = "general"
 
 
 class RuntimeConfigUpdate(BaseModel):
@@ -341,7 +343,7 @@ async def proactive_check(req: ProactiveCheckRequest) -> dict:
 @router.post("/memories")
 def add_memory(req: MemoryAddRequest) -> dict:
     with _lock:
-        result = _memory.remember(req.fact)
+        result = _memory.remember(req.fact, req.category)
         if not result.get("ok"):
             raise HTTPException(status_code=400, detail=result.get("error", "Invalid memory."))
         return {"ok": True, "state": snapshot_state()}
@@ -516,6 +518,34 @@ def recharge_body() -> dict:
         result = _body.recharge()
         _body.pop_action_log()
         return {"ok": True, "result": result, "state": snapshot_state()}
+
+
+@router.get("/tts/stream")
+async def stream_speech(
+    text: str,
+    voice: str = settings.api.default_voice,
+    mood: str = "neutral",
+) -> StreamingResponse:
+    """Stream MP3 audio chunks immediately as they arrive (~0.5s first-audio latency)."""
+    clean = text.strip()[: settings.api.tts_max_chars]
+    if not clean:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    default_voice_id = PRIMO_VOICES.get(settings.api.default_voice, PRIMO_VOICES["ava"])
+    voice_id = PRIMO_VOICES.get(voice.lower().strip(), default_voice_id)
+    rate, pitch = MOOD_PROSODY.get(mood.lower().strip(), MOOD_PROSODY["neutral"])
+
+    async def audio_chunks():
+        comm = edge_tts.Communicate(clean, voice_id, rate=rate, pitch=pitch)
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                yield chunk["data"]
+
+    return StreamingResponse(
+        audio_chunks(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/tts")

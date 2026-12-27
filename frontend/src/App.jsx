@@ -12,13 +12,13 @@ function normalizePath(pathname) {
   return "/";
 }
 
-const VALID_VOICES = new Set(["ava", "emma", "andrew", "aria", "sonia"]);
+const VALID_VOICES = new Set(["ava", "aria", "andrew", "ryan", "sonia"]);
 
 const VOICE_PREVIEWS = {
   ava: "Hi! I am Primo, ready to assist you.",
-  emma: "Hey there, I am Primo. Ready whenever you are.",
-  andrew: "Good day. Primo online and ready to assist.",
   aria: "Hello! I am Primo, your companion AI agent.",
+  andrew: "Good day. Primo online and ready to assist.",
+  ryan: "Good day. All systems nominal and at your service.",
   sonia: "Hello there. Primo online and at your service.",
 };
 
@@ -48,24 +48,6 @@ function cleanTextForSpeech(text) {
     .replace(/\*[^*]+\*/g, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function splitIntoSentences(text) {
-  // Short replies play fastest as a single smooth clip with zero gaps
-  if (text.length <= 220) return [text];
-  const parts = text
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const grouped = [];
-  for (const part of parts) {
-    if (grouped.length > 0 && grouped[grouped.length - 1].length < 40) {
-      grouped[grouped.length - 1] += " " + part;
-    } else {
-      grouped.push(part);
-    }
-  }
-  return grouped.length ? grouped : [text];
 }
 
 export default function App() {
@@ -366,7 +348,7 @@ export default function App() {
     }
   }, [canRecord, ensureAudioContext, stopBargeInMonitor, stopSpeaking]);
 
-  // Clean, single-voice pipelined TTS (zero overlapping voices, fast first-sentence playback)
+  // Live HTTP-streamed neural TTS (starts playing on first MP3 chunk ~0.5s, zero full-file wait!)
   const speakReply = useCallback(
     async (text, mood = moodRef.current) => {
       if (!voiceEnabledRef.current) {
@@ -381,98 +363,74 @@ export default function App() {
 
       stopSpeaking();
       const sessionId = ++ttsSessionRef.current;
-      const controller = new AbortController();
-      ttsAbortRef.current = controller;
-      const sentences = splitIntoSentences(spoken);
 
-      const fetchSentenceBlob = (sentence) =>
-        fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            text: sentence,
-            voice: selectedVoiceRef.current,
-            mood: mood || "neutral",
-          }),
-        }).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.blob();
-        });
-
-      let playedAny = false;
       try {
-        // Fetch sentence 1 solo first (fastest), then prefetch 1 sentence ahead while playing
-        let nextPromise = fetchSentenceBlob(sentences[0]);
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        startBargeInMonitor();
 
-        for (let i = 0; i < sentences.length; i++) {
-          const blob = await nextPromise;
-          if (!voiceEnabledRef.current || sessionId !== ttsSessionRef.current) return;
+        const params = new URLSearchParams({
+          text: spoken.slice(0, 1200),
+          voice: selectedVoiceRef.current,
+          mood: mood || "neutral",
+          _t: String(Date.now()),
+        });
+        const streamUrl = `/api/tts/stream?${params.toString()}`;
 
-          // Start prefetching sentence i+1 right as sentence i begins playing
-          if (i + 1 < sentences.length) {
-            nextPromise = fetchSentenceBlob(sentences[i + 1]);
+        await new Promise((resolve, reject) => {
+          const audio = new Audio();
+          audio.preload = "auto";
+          audio.src = streamUrl;
+          currentAudioRef.current = audio;
+
+          const ctx = ensureAudioContext();
+          if (ctx) {
+            try {
+              const source = ctx.createMediaElementSource(audio);
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 128;
+              analyser.smoothingTimeConstant = 0.72;
+              analyserRef.current = analyser;
+              freqDataRef.current = new Uint8Array(analyser.frequencyBinCount);
+              source.connect(analyser);
+              analyser.connect(ctx.destination);
+            } catch (_audioErr) {
+              analyserRef.current = null;
+            }
           }
 
-          if (i === 0) startBargeInMonitor();
+          let settled = false;
+          const finishOk = () => {
+            if (settled) return;
+            settled = true;
+            if (currentAudioRef.current === audio) currentAudioRef.current = null;
+            resolve();
+          };
+          const finishErr = (e) => {
+            if (settled) return;
+            settled = true;
+            if (currentAudioRef.current === audio) currentAudioRef.current = null;
+            reject(e);
+          };
 
-          await new Promise((resolve) => {
-            if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-            const url = URL.createObjectURL(blob);
-            currentAudioUrlRef.current = url;
-            const audio = new Audio(url);
-            currentAudioRef.current = audio;
+          audio.onplay = () => {
+            setTicker("SPEAKING");
+            if (analyserRef.current) startAudioReactiveLoop();
+          };
+          audio.onended = finishOk;
+          audio.onerror = () => finishErr(new Error("Audio stream error"));
+          audio.play().catch(finishErr);
+        });
 
-            const ctx = ensureAudioContext();
-            if (ctx) {
-              try {
-                const source = ctx.createMediaElementSource(audio);
-                const analyser = ctx.createAnalyser();
-                analyser.fftSize = 128;
-                analyser.smoothingTimeConstant = 0.72;
-                analyserRef.current = analyser;
-                freqDataRef.current = new Uint8Array(analyser.frequencyBinCount);
-                source.connect(analyser);
-                analyser.connect(ctx.destination);
-              } catch (_audioErr) {
-                analyserRef.current = null;
-              }
-            }
-
-            let settled = false;
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              if (currentAudioUrlRef.current === url) {
-                URL.revokeObjectURL(url);
-                currentAudioUrlRef.current = null;
-              }
-              if (currentAudioRef.current === audio) currentAudioRef.current = null;
-              resolve();
-            };
-
-            audio.onplay = () => {
-              playedAny = true;
-              setTicker("SPEAKING");
-              if (analyserRef.current) startAudioReactiveLoop();
-            };
-            audio.onended = finish;
-            audio.onerror = finish;
-            audio.play().catch(finish);
-          });
-
-          if (sessionId !== ttsSessionRef.current) return;
-        }
+        if (sessionId !== ttsSessionRef.current) return;
         stopBargeInMonitor();
         resetAudioVisuals();
         setTicker(wakeWordOnRef.current ? 'STANDBY // SAY "HEY PRIMO"' : "AWAITING INPUT");
         resumePassiveMode();
       } catch (err) {
-        if (err?.name === "AbortError" || sessionId !== ttsSessionRef.current) return;
+        if (sessionId !== ttsSessionRef.current) return;
         stopBargeInMonitor();
         resetAudioVisuals();
-        // Only fall back to browser voice if neural TTS failed before playing anything
-        if (!playedAny && "speechSynthesis" in window && sessionId === ttsSessionRef.current) {
+        if ("speechSynthesis" in window && sessionId === ttsSessionRef.current) {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(spoken);
           utter.onend = () => {
@@ -500,7 +458,8 @@ export default function App() {
     if (!state) return;
     if (state.room_limit_cm) setRoomLimit(state.room_limit_cm);
     if (state.body) setBody(state.body);
-    if (Array.isArray(state.memories)) setMemories(state.memories);
+    if (Array.isArray(state.memory_items)) setMemories(state.memory_items);
+    else if (Array.isArray(state.memories)) setMemories(state.memories);
     if (hydrateMessages && Array.isArray(state.messages) && state.messages.length > 0) {
       setMessages(state.messages);
     }
@@ -905,12 +864,12 @@ export default function App() {
   }, [applyBackendState, playChirp, touchActivity]);
 
   const handleAddMemory = useCallback(
-    async (fact) => {
+    async (fact, category = "general") => {
       touchActivity();
       const res = await fetch("/api/memories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fact }),
+        body: JSON.stringify({ fact, category }),
       });
       if (res.ok) applyBackendState((await res.json()).state);
     },
@@ -1140,11 +1099,8 @@ export default function App() {
         handsFree={handsFree}
         onToggleHandsFree={handleToggleHandsFree}
         canRecord={canRecord}
-        selectedVoice={selectedVoice}
-        onChangeVoice={handleChangeVoice}
         voiceEnabled={voiceEnabled}
         onToggleVoice={handleToggleVoice}
-        onReset={handleReset}
       />
 
       {route === "/" && (
@@ -1186,6 +1142,7 @@ export default function App() {
               ticker={ticker}
               ringsRef={ringsRef}
               auraRef={auraRef}
+              compact
             />
             <ChatPanel
               messages={messages}
