@@ -115,6 +115,16 @@ function ChecklistWidget({ items }) {
   );
 }
 
+function formatCleanHost(url) {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 export default function RightWing({
   showcase,
   showcaseFlashKey,
@@ -124,7 +134,7 @@ export default function RightWing({
   barRefs,
 }) {
   return (
-    <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+    <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
       {/* Holographic Showcase Panel */}
       <div
         key={showcaseFlashKey}
@@ -271,22 +281,27 @@ export default function RightWing({
 
           {showcase?.kind === "search_results" && (
             <div className="flex flex-col gap-2">
-              {(showcase.items || []).map((item, idx) => (
-                <a
-                  key={idx}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block rounded-md border border-amber-400/20 bg-amber-400/5 p-2.5 transition hover:border-amber-400 hover:bg-amber-400/10"
-                >
-                  <div className="mb-1 flex items-start justify-between gap-1.5 font-semibold text-amber-200">
-                    <span>{item.title || "Untitled"}</span>
-                    <ExternalLink className="mt-0.5 h-3 w-3 shrink-0 opacity-70" />
-                  </div>
-                  <div className="mb-1 break-all font-mono text-[10px] text-slate-500">{item.url}</div>
-                  <p className="leading-snug text-slate-300">{item.snippet}</p>
-                </a>
-              ))}
+              {(showcase.items || []).map((item, idx) => {
+                const host = formatCleanHost(item.url);
+                return (
+                  <a
+                    key={idx}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block rounded-md border border-amber-400/20 bg-amber-400/5 p-2.5 transition hover:border-amber-400 hover:bg-amber-400/10"
+                  >
+                    <div className="mb-1 flex items-start justify-between gap-1.5 font-semibold text-amber-200">
+                      <span>{item.title || "Untitled"}</span>
+                      <ExternalLink className="mt-0.5 h-3 w-3 shrink-0 opacity-70" />
+                    </div>
+                    {host && (
+                      <div className="mb-1 truncate font-mono text-[10px] text-amber-300/60">{host}</div>
+                    )}
+                    <p className="line-clamp-3 leading-snug text-slate-300">{item.snippet}</p>
+                  </a>
+                );
+              })}
             </div>
           )}
 

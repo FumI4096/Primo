@@ -6,6 +6,15 @@
     color: #f3f4f6;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   }
+
+  /* Invisible scrollbars (still smoothly scrollable via wheel/trackpad) */
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Subtle drifting golden diagonal HUD lines */
