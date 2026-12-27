@@ -9,16 +9,27 @@ from fastapi import HTTPException
 
 from primo.agent import _build_showcase_payload, _describe_tool_start
 from primo.body import RobotBody
-from primo.memory import PrimoMemory
-from primo.routes import MoveRequest, _decode_image_data_url, manual_move, recharge_body
+from primo.memory import ChatHistoryStore, PrimoMemory
+from primo.routes import (
+    MoveRequest,
+    RuntimeConfigUpdate,
+    _decode_image_data_url,
+    get_config,
+    manual_move,
+    parse_wake_transcript,
+    recharge_body,
+    update_config,
+)
 from primo.tools import (
     ResearchTools,
+    ShowcaseTools,
+    SystemPulseTools,
     WorkspaceTools,
     extract_readable_text,
     is_safe_public_url,
     is_sensitive_file,
 )
-from primo.web import redirect_legacy_chat, serve_app
+from primo.web import serve_app
 
 
 class TestPrimoBody(unittest.TestCase):
@@ -67,6 +78,25 @@ class TestPrimoMemory(unittest.TestCase):
             self.assertEqual(removed["removed"], 1)
             self.assertEqual(mem2.recall_all(), [])
 
+            mem2.remember("Fact A")
+            mem2.remember("Fact B")
+            deleted = mem2.delete_at(0)
+            self.assertTrue(deleted["ok"])
+            self.assertEqual(mem2.recall_all(), ["Fact B"])
+
+    def test_chat_history_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "history.json"
+            store = ChatHistoryStore(p)
+            store.append("user", "Hello Primo")
+            store.append("primo", "Hi there!", ["Expression set to [happy]"])
+
+            reloaded = ChatHistoryStore(p)
+            self.assertEqual(len(reloaded.list_all()), 2)
+            self.assertEqual(reloaded.list_all()[1]["text"], "Hi there!")
+            reloaded.clear()
+            self.assertEqual(reloaded.list_all(), [])
+
 
 class TestWorkspaceAndWeb(unittest.TestCase):
     def test_file_sandbox_list_read_search(self) -> None:
@@ -106,9 +136,13 @@ class TestWorkspaceAndWeb(unittest.TestCase):
 
     def test_web_pages_exist(self) -> None:
         self.assertTrue(Path(serve_app().path).exists())
-        redirect = redirect_legacy_chat()
-        self.assertEqual(redirect.status_code, 302)
-        self.assertEqual(redirect.headers["location"], "/")
+        cfg = get_config()
+        self.assertIn("thinking_level", cfg)
+        self.assertNotIn("gemini_api_key", cfg)
+        updated = update_config(RuntimeConfigUpdate(thinking_level="LOW", temperature=0.8, max_steps=8))
+        self.assertTrue(updated["ok"])
+        self.assertEqual(updated["config"]["temperature"], 0.8)
+        self.assertEqual(updated["config"]["max_steps"], 8)
 
     def test_showcase_payload_and_tool_labels(self) -> None:
         self.assertIn("SCANNING WEB", _describe_tool_start("search_web", {"query": "robotics"}))
@@ -120,6 +154,47 @@ class TestWorkspaceAndWeb(unittest.TestCase):
         self.assertIsNotNone(payload)
         self.assertEqual(payload["kind"], "file")
         self.assertIsNone(_build_showcase_payload("read_file", {}, {"ok": False}))
+
+        widgets = ShowcaseTools()
+        t_res = widgets.show_timer("Focus", 90)
+        self.assertTrue(t_res["ok"])
+        self.assertEqual(_build_showcase_payload("show_timer", {}, t_res)["kind"], "timer")
+
+        c_res = widgets.show_checklist("Parts", ["Raspberry Pi", "Motors"])
+        self.assertTrue(c_res["ok"])
+        self.assertEqual(_build_showcase_payload("show_checklist", {}, c_res)["kind"], "checklist")
+
+        n_res = widgets.show_note("Reminder", "Check battery level")
+        self.assertTrue(n_res["ok"])
+        self.assertEqual(_build_showcase_payload("show_note", {}, n_res)["kind"], "note")
+
+    def test_wake_word_parser(self) -> None:
+        hit, cmd = parse_wake_transcript("Hey Primo, set a 5 minute timer")
+        self.assertTrue(hit)
+        self.assertEqual(cmd, "set a 5 minute timer")
+
+        hit2, cmd2 = parse_wake_transcript("Primo")
+        self.assertTrue(hit2)
+        self.assertEqual(cmd2, "")
+
+        hit3, _ = parse_wake_transcript("just talking about something else")
+        self.assertFalse(hit3)
+
+    def test_system_pulse_and_git_sandbox(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = WorkspaceTools(allowed_dirs=[Path(tmp)])
+            pulse_tools = SystemPulseTools(workspace=ws)
+
+            snap = pulse_tools.get_system_pulse()
+            self.assertTrue(snap["ok"])
+            self.assertIn(snap["status"], ("CALM", "BUSY", "STRESSED"))
+            self.assertGreaterEqual(snap["ram_pct"], 0)
+            self.assertIn("top_processes", snap)
+
+            # Git check outside allowed dirs must be denied
+            denied = pulse_tools.check_git_status("C:/Windows")
+            self.assertFalse(denied["ok"])
+            self.assertIn("Access denied", denied["error"])
 
     def test_sensitive_files_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
