@@ -8,26 +8,27 @@ from dotenv import load_dotenv
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 load_dotenv(PROJECT_ROOT / ".env")
 
 PRIMO_VOICES: dict[str, str] = {
-    "ana": "en-US-AnaNeural",
     "ava": "en-US-AvaMultilingualNeural",
+    "emma": "en-US-EmmaMultilingualNeural",
+    "andrew": "en-US-AndrewMultilingualNeural",
     "aria": "en-US-AriaNeural",
-    "maisie": "en-GB-MaisieNeural",
-    "rosa": "en-PH-RosaNeural",
-    "blessica": "fil-PH-BlessicaNeural",
+    "sonia": "en-GB-SoniaNeural",
 }
 
+# Keep pitch at +0Hz so neural voices sound completely natural and human
 MOOD_PROSODY: dict[str, tuple[str, str]] = {
-    "happy": ("+6%", "+6Hz"),
-    "excited": ("+10%", "+8Hz"),
-    "curious": ("+2%", "+4Hz"),
-    "sad": ("-8%", "-6Hz"),
-    "sleepy": ("-12%", "-8Hz"),
-    "neutral": ("+2%", "+2Hz"),
+    "happy": ("+2%", "+0Hz"),
+    "excited": ("+4%", "+0Hz"),
+    "curious": ("+0%", "+0Hz"),
+    "sad": ("-4%", "+0Hz"),
+    "sleepy": ("-6%", "+0Hz"),
+    "neutral": ("+0%", "+0Hz"),
 }
 
 
@@ -67,6 +68,7 @@ class PrimoConfig:
     web_port: int
     allowed_dirs: tuple[Path, ...]
     memory_file: Path
+    history_file: Path
 
     @property
     def has_api_key(self) -> bool:
@@ -93,6 +95,7 @@ def load_config() -> PrimoConfig:
         web_port=int(os.getenv("PRIMO_WEB_PORT", "8000")),
         allowed_dirs=_parse_allowed_dirs(),
         memory_file=PROJECT_ROOT / "primo_memory.json",
+        history_file=PROJECT_ROOT / "primo_history.json",
     )
 
 
