@@ -78,11 +78,17 @@ class TestPrimoMemory(unittest.TestCase):
             self.assertEqual(removed["removed"], 1)
             self.assertEqual(mem2.recall_all(), [])
 
-            mem2.remember("Fact A")
-            mem2.remember("Fact B")
+            mem2.remember("Fact A", category="projects")
+            mem2.remember("Fact B", category="study")
+            # Near-duplicate fact should update in place instead of duplicating
+            dup = mem2.remember("Fact A", category="projects")
+            self.assertTrue(dup["deduplicated"])
+            self.assertEqual(len(mem2.recall_items()), 2)
+            self.assertEqual(mem2.recall_items()[0]["category"], "projects")
+
             deleted = mem2.delete_at(0)
             self.assertTrue(deleted["ok"])
-            self.assertEqual(mem2.recall_all(), ["Fact B"])
+            self.assertEqual(mem2.recall_all(), ["[study] Fact B"])
 
     def test_chat_history_persistence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
