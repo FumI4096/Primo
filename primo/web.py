@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
-from primo.config import STATIC_DIR, settings
+from primo.config import FRONTEND_DIST_DIR, STATIC_DIR, settings
 from primo.routes import router as api_router
 
 
@@ -17,18 +17,27 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(api_router)
 
+# Serve built React + Tailwind assets when available, with legacy static fallback
+if (FRONTEND_DIST_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST_DIR / "assets"), name="assets")
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-@app.get("/")
-def serve_app() -> FileResponse:
+
+def _resolve_index() -> FileResponse:
+    react_index = FRONTEND_DIST_DIR / "index.html"
+    if react_index.exists():
+        return FileResponse(react_index)
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/")
 @app.get("/chat")
-def redirect_legacy_chat() -> RedirectResponse:
-    return RedirectResponse(url="/", status_code=302)
+@app.get("/config")
+def serve_app() -> FileResponse:
+    return _resolve_index()
 
 
 def main() -> None:
