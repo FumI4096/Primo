@@ -7,6 +7,7 @@ import unittest
 
 from fastapi import HTTPException
 
+from primo.agent import _build_showcase_payload, _describe_tool_start
 from primo.body import RobotBody
 from primo.memory import PrimoMemory
 from primo.routes import MoveRequest, _decode_image_data_url, manual_move, recharge_body
@@ -17,7 +18,7 @@ from primo.tools import (
     is_safe_public_url,
     is_sensitive_file,
 )
-from primo.web import serve_chat, serve_home
+from primo.web import redirect_legacy_chat, serve_app
 
 
 class TestPrimoBody(unittest.TestCase):
@@ -104,8 +105,21 @@ class TestWorkspaceAndWeb(unittest.TestCase):
         self.assertNotIn("Menu", text)
 
     def test_web_pages_exist(self) -> None:
-        self.assertTrue(Path(serve_home().path).exists())
-        self.assertTrue(Path(serve_chat().path).exists())
+        self.assertTrue(Path(serve_app().path).exists())
+        redirect = redirect_legacy_chat()
+        self.assertEqual(redirect.status_code, 302)
+        self.assertEqual(redirect.headers["location"], "/")
+
+    def test_showcase_payload_and_tool_labels(self) -> None:
+        self.assertIn("SCANNING WEB", _describe_tool_start("search_web", {"query": "robotics"}))
+        payload = _build_showcase_payload(
+            "read_file",
+            {"path": "README.md"},
+            {"ok": True, "path": "README.md", "content": "1: # Primo", "total_lines": 1},
+        )
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["kind"], "file")
+        self.assertIsNone(_build_showcase_payload("read_file", {}, {"ok": False}))
 
     def test_sensitive_files_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
