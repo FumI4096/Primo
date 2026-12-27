@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
@@ -22,13 +22,13 @@ app.include_router(api_router)
 
 
 @app.get("/")
-def serve_home() -> FileResponse:
-    return FileResponse(STATIC_DIR / "home.html")
+def serve_app() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/chat")
-def serve_chat() -> FileResponse:
-    return FileResponse(STATIC_DIR / "chat.html")
+def redirect_legacy_chat() -> RedirectResponse:
+    return RedirectResponse(url="/", status_code=302)
 
 
 def main() -> None:

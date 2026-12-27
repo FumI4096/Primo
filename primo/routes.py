@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import threading
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 import edge_tts
 
@@ -129,13 +131,80 @@ async def chat(req: ChatRequest) -> dict:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@router.post("/chat/stream")
+async def chat_stream(req: ChatRequest) -> StreamingResponse:
+    """Stream live JARVIS HUD events (phases, tool activity, showcases, final reply) via SSE."""
+    text = req.message.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+
+    image_bytes, image_mime = _decode_image_data_url(req.image_data)
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+    def push(event: dict[str, Any] | None) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, event)
+
+    def _worker() -> None:
+        try:
+            with _lock:
+                agent = _get_agent()
+                if image_bytes and req.image_data:
+                    push(
+                        {
+                            "type": "showcase",
+                            "showcase": {
+                                "kind": "camera",
+                                "title": "OPTICAL CAPTURE // LIVE FRAME",
+                                "image_data": req.image_data,
+                            },
+                        }
+                    )
+                reply, actions = agent.chat(
+                    text,
+                    image_bytes=image_bytes,
+                    image_mime=image_mime,
+                    on_event=push,
+                )
+                push(
+                    {
+                        "type": "done",
+                        "reply": reply,
+                        "actions": actions,
+                        "state": snapshot_state(),
+                    }
+                )
+        except Exception as exc:  # noqa: BLE001
+            push({"type": "error", "detail": str(exc)})
+        finally:
+            push(None)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+    async def event_generator():
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.post("/body/move")
 def manual_move(req: MoveRequest) -> dict:
     with _lock:
         result = _body.drive(req.direction, req.duration_sec, req.speed)
         _body.pop_action_log()
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error") or result.get("reason", "Move failed"))
+            raise HTTPException(
+                status_code=400,
+                detail=result.get("error") or result.get("reason", "Move failed"),
+            )
         return {"ok": True, "result": result, "state": snapshot_state()}
 
 
@@ -153,7 +222,7 @@ async def synthesize_speech(req: TTSRequest) -> Response:
     if not text:
         raise HTTPException(status_code=400, detail="Text cannot be empty.")
 
-    default_voice_id = PRIMO_VOICES.get(settings.api.default_voice, PRIMO_VOICES["ana"])
+    default_voice_id = PRIMO_VOICES.get(settings.api.default_voice, PRIMO_VOICES["ava"])
     voice_id = PRIMO_VOICES.get(req.voice.lower().strip(), default_voice_id)
     rate, pitch = MOOD_PROSODY.get(req.mood.lower().strip(), MOOD_PROSODY["neutral"])
 

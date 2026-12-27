@@ -20,6 +20,8 @@ You are Primo, a friendly, curious, expressive Companion AI Agent on wheels.
 Personality:
 - Warm, playful, attentive, and deeply loyal to your human.
 - Do not use emojis in your replies.
+- Match your human's language naturally: you understand and speak English,
+  Filipino (Tagalog), and Taglish fluently.
 - Keep casual chat short and expressive (1-3 sentences), but give clear, helpful
   answers when summarizing files or web research.
 - You have a physical body! Express yourself by combining replies with physical
@@ -114,8 +116,13 @@ class PrimoAgent:
         user_message: str,
         image_bytes: bytes | None = None,
         image_mime: str = "image/jpeg",
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> tuple[str, list[str]]:
-        """Run one full agent turn for a user message (with optional camera frame)."""
+        """Run one full agent turn for a user message (with optional camera frame & live event hook)."""
+        def emit(event: dict[str, Any]) -> None:
+            if on_event is not None:
+                on_event(event)
+
         history_checkpoint = len(self._history)
         parts: list[types.Part] = [types.Part.from_text(text=user_message)]
         if image_bytes:
@@ -135,6 +142,8 @@ class PrimoAgent:
             temperature=settings.api.temperature,
         )
 
+        emit({"type": "phase", "phase": "thinking", "label": "PROCESSING REQUEST"})
+
         try:
             for _step in range(MAX_STEPS):
                 response = self._generate_with_retry(config)
@@ -151,7 +160,26 @@ class PrimoAgent:
 
                 tool_response_parts: list[types.Part] = []
                 for call in response.function_calls:
-                    result = self._execute_tool(call.name, dict(call.args or {}))
+                    args = dict(call.args or {})
+                    emit(
+                        {
+                            "type": "tool_start",
+                            "tool": call.name,
+                            "args": args,
+                            "label": _describe_tool_start(call.name, args),
+                        }
+                    )
+                    result = self._execute_tool(call.name, args)
+                    showcase = _build_showcase_payload(call.name, args, result)
+                    if showcase is not None:
+                        emit({"type": "showcase", "showcase": showcase})
+                    emit(
+                        {
+                            "type": "tool_end",
+                            "tool": call.name,
+                            "ok": bool(result.get("ok", True)),
+                        }
+                    )
                     tool_response_parts.append(
                         types.Part.from_function_response(
                             name=call.name,
@@ -180,3 +208,64 @@ class PrimoAgent:
             return fn(**args)
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _describe_tool_start(name: str, args: dict[str, Any]) -> str:
+    labels = {
+        "search_web": f"SCANNING WEB // {str(args.get('query', ''))[:40]}",
+        "read_webpage": "EXTRACTING WEBPAGE DATA",
+        "read_file": f"READING FILE // {str(args.get('path', ''))[:40]}",
+        "list_files": "INDEXING DIRECTORY",
+        "search_files": f"SEARCHING FILES // {str(args.get('query', ''))[:40]}",
+        "drive": f"ENGAGING MOTORS // {str(args.get('direction', '')).upper()}",
+        "move_head": "ADJUSTING HEAD SERVOS",
+        "set_expression": f"EXPRESSION // {str(args.get('mood', '')).upper()}",
+        "play_sound": f"AUDIO // {str(args.get('sound', '')).upper()}",
+        "read_sensors": "POLLING SENSORS",
+        "remember": "COMMITTING TO MEMORY CORE",
+        "forget": "UPDATING MEMORY CORE",
+    }
+    return labels.get(name, f"RUNNING // {name.upper()}")
+
+
+def _build_showcase_payload(
+    name: str, args: dict[str, Any], result: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Build structured holographic showcase data for visual tools."""
+    if not result.get("ok"):
+        return None
+
+    if name == "search_web":
+        return {
+            "kind": "search_results",
+            "title": f"WEB RESEARCH // {result.get('query', '')}",
+            "items": result.get("results", [])[:6],
+        }
+    if name == "read_webpage":
+        return {
+            "kind": "webpage",
+            "title": "WEBPAGE EXTRACT",
+            "url": result.get("url", ""),
+            "content": str(result.get("content", ""))[:2200],
+            "truncated": bool(result.get("truncated", False)),
+        }
+    if name == "read_file":
+        return {
+            "kind": "file",
+            "title": f"FILE VIEWER // {result.get('path', args.get('path', ''))}",
+            "content": str(result.get("content", ""))[:3500],
+            "total_lines": result.get("total_lines", 0),
+        }
+    if name == "list_files":
+        return {
+            "kind": "file_list",
+            "title": f"DIRECTORY // {result.get('directory', '')}",
+            "entries": result.get("entries", [])[:60],
+        }
+    if name == "search_files":
+        return {
+            "kind": "file_matches",
+            "title": f"FILE SEARCH // {args.get('query', '')}",
+            "matches": result.get("matches", [])[:20],
+        }
+    return None
